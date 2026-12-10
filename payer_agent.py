@@ -9,7 +9,7 @@ from langchain_groq import ChatGroq
 
 # Automatically use free Groq cloud API if deployed, otherwise 100% local Ollama
 if os.getenv("GROQ_API_KEY"):
-    llm = ChatGroq(model="llama-3.1-8b-instant", temperature=0)
+    llm = ChatGroq(model="openai/gpt-oss-20b", temperature=0)
 else:
     llm = ChatOllama(model="qwen2.5:3b", temperature=0)
 
