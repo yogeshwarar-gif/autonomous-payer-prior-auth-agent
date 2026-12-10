@@ -1,6 +1,12 @@
 import time
 import streamlit as st
 from payer_agent import payer_app
+import os
+from ingest_policies import ingest
+
+if not os.path.exists("./chroma_db"):
+    with st.spinner("Indexing CMS medical coverage policies..."):
+        ingest()
 
 st.set_page_config(
     page_title="Payer Prior Auth Audit Agent",

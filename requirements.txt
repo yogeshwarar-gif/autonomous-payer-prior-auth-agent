@@ -1,9 +1,11 @@
 langgraph
 langchain-ollama
 langchain-groq
+langchain-huggingface
 langchain-community
 langchain-text-splitters
 langchain-classic
+sentence-transformers
 chromadb
 pypdf
 requests

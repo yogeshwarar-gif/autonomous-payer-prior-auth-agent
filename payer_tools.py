@@ -4,6 +4,7 @@ from langchain_ollama import OllamaEmbeddings
 from langchain_community.vectorstores import Chroma
 from langchain_community.retrievers import BM25Retriever
 from langchain_core.documents import Document
+from langchain_huggingface import HuggingFaceEmbeddings
 
 try:
     from langchain.retrievers import EnsembleRetriever
@@ -70,7 +71,10 @@ def validate_provider_npi(npi: str) -> dict:
 
 def retrieve_medical_policy(query: str, k: int = 3) -> str:
     """Hybrid RAG: Combines Dense Vector Search (ChromaDB) + Sparse Keyword Search (BM25)."""
-    embeddings = OllamaEmbeddings(model="nomic-embed-text")
+   def get_embeddings():
+    if os.getenv("GROQ_API_KEY"):
+        return HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
+    return OllamaEmbeddings(model="nomic-embed-text")
     db = Chroma(persist_directory=CHROMA_DIR, embedding_function=embeddings)
     
     # 1. Dense Semantic Retriever

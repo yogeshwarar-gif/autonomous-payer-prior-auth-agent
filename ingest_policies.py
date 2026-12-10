@@ -3,6 +3,7 @@ from langchain_community.document_loaders import PyPDFDirectoryLoader, TextLoade
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_ollama import OllamaEmbeddings
 from langchain_community.vectorstores import Chroma
+from langchain_huggingface import HuggingFaceEmbeddings
 
 POLICY_DIR = "./policies"
 CHROMA_DIR = "./chroma_db"
@@ -39,7 +40,11 @@ def ingest():
     splitter = RecursiveCharacterTextSplitter(chunk_size=600, chunk_overlap=100)
     chunks = splitter.split_documents(docs)
 
-    embeddings = OllamaEmbeddings(model="nomic-embed-text")
+def get_embeddings():
+    if os.getenv("GROQ_API_KEY"):
+        return HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
+    return OllamaEmbeddings(model="nomic-embed-text")
+
     Chroma.from_documents(
         documents=chunks,
         embedding=embeddings,
