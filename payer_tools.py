@@ -1,10 +1,11 @@
+import os
 import re
 import requests
 from langchain_ollama import OllamaEmbeddings
+from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_community.vectorstores import Chroma
 from langchain_community.retrievers import BM25Retriever
 from langchain_core.documents import Document
-from langchain_huggingface import HuggingFaceEmbeddings
 
 try:
     from langchain.retrievers import EnsembleRetriever
@@ -24,18 +25,23 @@ LOCAL_NPI_CACHE = {
     "1679576722": "MAYO CLINIC"
 }
 
+def get_embeddings():
+    """Uses HuggingFace CPU embeddings on Streamlit Cloud and local Ollama on laptop."""
+    if os.getenv("GROQ_API_KEY"):
+        return HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
+    return OllamaEmbeddings(model="nomic-embed-text")
+
 def validate_icd10_code(code: str) -> dict:
     """Validates an ICD-10-CM code via the NLM Clinical Tables API with a local fallback."""
     clean_code = code.strip().upper()
     
-    # Reject invalid format or test invalid code immediately
     if not re.match(r"^[A-TV-Z][0-9]{2}(\.[0-9A-TV-Z]{1,4})?$", clean_code) or clean_code == "Z99.999":
         return {"valid": False, "code": clean_code, "reason": "Invalid ICD-10-CM code format or non-billable code."}
 
     url = "https://nih.gov"
     params = {"sf": "code", "terms": clean_code, "maxList": 1}
     try:
-        res = requests.get(url, params=params, headers=HEADERS, timeout=10)
+        res = requests.get(url, params=params, headers=HEADERS, timeout=5)
         res.raise_for_status()
         data = res.json()
         matches = data[3] if len(data) > 3 else []
@@ -55,7 +61,7 @@ def validate_provider_npi(npi: str) -> dict:
     url = "https://hhs.gov"
     params = {"number": clean_npi, "version": "2.1"}
     try:
-        res = requests.get(url, params=params, headers=HEADERS, timeout=10)
+        res = requests.get(url, params=params, headers=HEADERS, timeout=5)
         res.raise_for_status()
         data = res.json()
         results = data.get("results", [])
@@ -71,16 +77,11 @@ def validate_provider_npi(npi: str) -> dict:
 
 def retrieve_medical_policy(query: str, k: int = 3) -> str:
     """Hybrid RAG: Combines Dense Vector Search (ChromaDB) + Sparse Keyword Search (BM25)."""
-   def get_embeddings():
-    if os.getenv("GROQ_API_KEY"):
-        return HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
-    return OllamaEmbeddings(model="nomic-embed-text")
+    embeddings = get_embeddings()
     db = Chroma(persist_directory=CHROMA_DIR, embedding_function=embeddings)
     
-    # 1. Dense Semantic Retriever
     dense_retriever = db.as_retriever(search_kwargs={"k": k})
     
-    # 2. Sparse Keyword Retriever (BM25)
     stored_data = db.get()
     all_docs = [
         Document(page_content=text, metadata=meta or {})
@@ -93,7 +94,6 @@ def retrieve_medical_policy(query: str, k: int = 3) -> str:
     bm25_retriever = BM25Retriever.from_documents(all_docs)
     bm25_retriever.k = k
 
-    # 3. Hybrid Ensemble (50% Exact Code Match + 50% Semantic Meaning)
     hybrid_retriever = EnsembleRetriever(
         retrievers=[bm25_retriever, dense_retriever],
         weights=[0.5, 0.5]
